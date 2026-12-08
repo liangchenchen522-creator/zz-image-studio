@@ -9,7 +9,7 @@
   <title>实拍图水印制作</title>
   <link rel="stylesheet" href="./studio-cloud.css?v=1">
   <link rel="stylesheet" href="./photo-editor.css?v=1">
-  <link rel="stylesheet" href="./photo-editor-extra.css?v=1">
+  <link rel="stylesheet" href="./photo-editor-extra.css?v=20261208-photo">
 </head>
 <body>
   <header class="topbar">
@@ -52,7 +52,22 @@
       </section>
 
       <section class="panel">
-        <div class="panel-title"><span>02</span><h2>Logo 水印</h2></div>
+        <div class="panel-title"><span>02</span><h2>照片滤镜</h2></div>
+        <label class="field">选择风格<select id="photoFilter">
+          <option value="original">原图 · 不调色</option>
+          <option value="vivid">鲜亮 · 色彩清透</option>
+          <option value="soft">柔和 · 温润自然</option>
+          <option value="premium">质感 · 低饱和</option>
+          <option value="warm">暖调 · 奶油光感</option>
+          <option value="cool">清透 · 微冷色调</option>
+        </select></label>
+        <div class="range-grid"><label>滤镜强度 <output id="filterStrengthValue">70%</output><input id="filterStrength" type="range" min="0" max="100" value="70"></label></div>
+        <button id="resetFilter" class="ghost" type="button">恢复原图颜色</button>
+        <p class="hint">只调整照片颜色，不改变照片比例，也不改变 Logo 和文字水印的颜色。导出与预览使用相同滤镜。</p>
+      </section>
+
+      <section class="panel">
+        <div class="panel-title"><span>03</span><h2>Logo 水印</h2></div>
         <label class="switch-row"><input id="showLogo" type="checkbox" checked><span><strong>显示 Logo 水印</strong><small>可以选择现有 Logo 或上传自己的水印图</small></span></label>
         <label class="field">水印素材
           <select id="watermarkSelect"></select>
@@ -65,7 +80,7 @@
       </section>
 
       <section class="panel">
-        <div class="panel-title"><span>03</span><h2>文字水印</h2></div>
+        <div class="panel-title"><span>04</span><h2>文字水印</h2></div>
         <label class="switch-row"><input id="showText" type="checkbox"><span><strong>显示自定义文字</strong><small>可以只用文字，也可以与 Logo 同时使用</small></span></label>
         <label class="field">水印文字<input id="watermarkText" value="ZZ直邮海外购" maxlength="60"></label>
         <div class="field two">
@@ -83,7 +98,7 @@
       </section>
 
       <section class="panel">
-        <div class="panel-title"><span>04</span><h2>水印排版</h2></div>
+        <div class="panel-title"><span>05</span><h2>水印排版</h2></div>
         <div class="field two">
           <label>显示位置
             <select id="positionMode">
@@ -123,7 +138,7 @@
 
   <script src="./studio-cloud-config.js?v=1"></script>
   <script src="./studio-cloud-api.js?v=2"></script>
-  <script src="./photo-editor.js?v=3"></script>
+  <script src="./photo-editor.js?v=20261208-photo"></script>
   <script src="./studio-pwa.js?v=1"></script>
 </body>
 </html>

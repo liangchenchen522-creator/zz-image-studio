@@ -3,7 +3,11 @@
   const canvas = $("#photoCanvas");
   const ctx = canvas.getContext("2d");
   const status = $("#status");
-  const controls = ["outputSize","outputName","showLogo","watermarkSelect","opacity","logoSize","showText","watermarkText","textColor","textSize","textShadow","positionMode","angle","spacing","margin"];
+  const controls = ["outputSize","outputName","photoFilter","filterStrength","showLogo","watermarkSelect","opacity","logoSize","showText","watermarkText","textColor","textSize","textShadow","positionMode","angle","spacing","margin"];
+  const photoLayer = document.createElement('canvas');
+  let photoLayerKey = '';
+  let photoVersion = 0;
+  let renderFrame = 0;
   let state;
   let photo = null;
   let photoPath = "";
@@ -70,6 +74,8 @@
       originalName,
       outputSize: $("#outputSize").value,
       outputName: $("#outputName").value,
+      photoFilter: $("#photoFilter").value,
+      filterStrength: Number($("#filterStrength").value),
       showLogo: $("#showLogo").checked,
       watermarkPath: $("#watermarkSelect").value,
       opacity: Number($("#opacity").value),
@@ -127,6 +133,51 @@
     return { logoWidth, logoHeight, fontSize, text, textWidth, gap, width: Math.max($("#showLogo").checked ? logoWidth : 0, $("#showText").checked ? textWidth : 0), height: ($("#showLogo").checked ? logoHeight : 0) + gap + ($("#showText").checked && text ? fontSize * 1.2 : 0) };
   }
 
+  // Explicit dimensions avoid independent CSS width/height constraints stretching a photo.
+  function fitPreview() {
+    if (!photo || canvas.hidden) return;
+    const viewport = $('#canvasViewport');
+    const style = getComputedStyle(viewport);
+    const width = viewport.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const height = viewport.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    if (width <= 0 || height <= 0) return;
+    const scale = Math.min(width / canvas.width, height / canvas.height);
+    canvas.style.width = `${canvas.width * scale}px`;
+    canvas.style.height = `${canvas.height * scale}px`;
+  }
+
+  // Pixel-based adjustment works on iPhone too, without relying on Canvas filter support.
+  function drawFilteredPhoto(width, height) {
+    const preset = $('#photoFilter').value;
+    const strength = Number($('#filterStrength').value) / 100;
+    if (preset === 'original' || !strength) { ctx.drawImage(photo, 0, 0, width, height); return; }
+    const key = `${photoVersion}:${width}:${height}:${preset}:${strength}`;
+    if (photoLayerKey !== key) {
+      const styles = {
+        vivid: [1.18, 1.07, 4, 0, 0], soft: [.92, .93, 7, 2, -1],
+        premium: [.83, 1.08, 1, 2, -2], warm: [1.02, .98, 5, 5, -6],
+        cool: [1.04, 1.03, 4, -3, 5]
+      };
+      const [saturation, contrast, brightness, redTint, blueTint] = styles[preset] || [1, 1, 0, 0, 0];
+      photoLayer.width = width; photoLayer.height = height;
+      const layerCtx = photoLayer.getContext('2d', { willReadFrequently: true });
+      layerCtx.drawImage(photo, 0, 0, width, height);
+      const pixels = layerCtx.getImageData(0, 0, width, height), data = pixels.data;
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        const light = .2126 * r + .7152 * g + .0722 * b;
+        const adjust = (value, tint) => ((light + (value - light) * saturation - 128) * contrast + 128 + brightness + tint);
+        data[i] = r + (adjust(r, redTint) - r) * strength;
+        data[i + 1] = g + (adjust(g, 0) - g) * strength;
+        data[i + 2] = b + (adjust(b, blueTint) - b) * strength;
+      }
+      layerCtx.putImageData(pixels, 0, 0); photoLayerKey = key;
+    }
+    ctx.drawImage(photoLayer, 0, 0);
+  }
+
+  function scheduleRender() { cancelAnimationFrame(renderFrame); renderFrame = requestAnimationFrame(render); }
+
   function drawMark(x, y, metrics) {
     const showLogo = $("#showLogo").checked && watermark;
     const showText = $("#showText").checked && metrics.text;
@@ -156,6 +207,8 @@
   }
 
   function render() {
+    $('#filterStrengthValue').textContent = `${$('#filterStrength').value}%`;
+    $('#filterStrength').disabled = $('#photoFilter').value === 'original';
     ["opacity","logoSize","spacing","margin"].forEach((id) => { $(`#${id}Value`).textContent = `${$("#" + id).value}%`; });
     if (!photo) {
       canvas.hidden = true;
@@ -167,7 +220,7 @@
     canvas.width = width;
     canvas.height = height;
     ctx.clearRect(0, 0, width, height);
-    ctx.drawImage(photo, 0, 0, width, height);
+    drawFilteredPhoto(width, height);
     const metrics = watermarkMetrics();
     const mode = $("#positionMode").value;
     const margin = width * Number($("#margin").value) / 100;
@@ -191,6 +244,7 @@
     canvas.hidden = false;
     $("#emptyPreview").hidden = true;
     $("#canvasInfo").textContent = `${width} × ${height} PNG`;
+    fitPreview();
   }
 
   async function refreshWatermark() {
@@ -263,6 +317,7 @@
     try {
       setStatus("正在读取手机中的照片…");
       photo = await loadPhotoFile(file);
+      photoVersion++;
       originalName = file.name;
       if (!$("#outputName").value || $("#outputName").value === "实拍图-水印版") $("#outputName").value = `${file.name.replace(/\.[^.]+$/, "")}-水印版`;
       render();
@@ -298,11 +353,14 @@
     } catch (error) { setStatus(`水印上传失败：${readableError(error)}`, true); }
   });
 
-  controls.forEach((id) => $(`#${id}`).addEventListener("input", () => id === "watermarkSelect" ? refreshWatermark() : render()));
+  controls.forEach((id) => $(`#${id}`).addEventListener("input", () => id === "watermarkSelect" ? refreshWatermark() : scheduleRender()));
+  $('#resetFilter').addEventListener('click', () => { $('#photoFilter').value = 'original'; $('#filterStrength').value = '70'; render(); });
   $("#saveDraft").addEventListener("click", () => saveDraft().catch((error) => setStatus(error.message, true)));
   $("#exportPng").addEventListener("click", exportPng);
   $("#clearPhoto").addEventListener("click", async () => { photo = null; photoPath = ""; originalName = ""; render(); await saveDraft("当前实拍照片已从草稿中清空，原素材仍保留在私人云端。 "); });
-  $("#fitPreview").addEventListener("click", () => $("#photoCanvas").scrollIntoView({ block: "center", behavior: "smooth" }));
+  $("#fitPreview").addEventListener("click", fitPreview);
+  new ResizeObserver(fitPreview).observe($('#canvasViewport'));
+  window.addEventListener('resize', fitPreview);
 
   try {
     state = await window.ZZStudioCloudApi.state();

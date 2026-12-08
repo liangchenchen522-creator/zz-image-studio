@@ -1,4 +1,4 @@
-const CACHE_NAME = "zz-studio-shell-20261124-calcium1";
+const CACHE_NAME = "zz-studio-shell-20261208-photo-filters";
 const SHELL = [
   "./adult-supplements-images-02.json",
   "./catalog-product-parser.js",
