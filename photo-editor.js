@@ -8,6 +8,7 @@
   let photoLayerKey = '';
   let photoVersion = 0;
   let renderFrame = 0;
+  let comparingOriginal = false;
   let state;
   let photo = null;
   let photoPath = "";
@@ -148,15 +149,15 @@
 
   // Pixel-based adjustment works on iPhone too, without relying on Canvas filter support.
   function drawFilteredPhoto(width, height) {
-    const preset = $('#photoFilter').value;
+    const preset = comparingOriginal ? 'original' : $('#photoFilter').value;
     const strength = Number($('#filterStrength').value) / 100;
     if (preset === 'original' || !strength) { ctx.drawImage(photo, 0, 0, width, height); return; }
     const key = `${photoVersion}:${width}:${height}:${preset}:${strength}`;
     if (photoLayerKey !== key) {
       const styles = {
-        vivid: [1.18, 1.07, 4, 0, 0], soft: [.92, .93, 7, 2, -1],
-        premium: [.83, 1.08, 1, 2, -2], warm: [1.02, .98, 5, 5, -6],
-        cool: [1.04, 1.03, 4, -3, 5]
+        vivid: [1.45, 1.14, 8, 1, -2], soft: [.78, .82, 17, 6, -3],
+        premium: [.65, 1.20, -3, 4, -5], warm: [1.06, .96, 10, 18, -20],
+        cool: [1.12, 1.08, 8, -10, 18]
       };
       const [saturation, contrast, brightness, redTint, blueTint] = styles[preset] || [1, 1, 0, 0, 0];
       photoLayer.width = width; photoLayer.height = height;
@@ -176,7 +177,13 @@
     ctx.drawImage(photoLayer, 0, 0);
   }
 
-  function scheduleRender() { cancelAnimationFrame(renderFrame); renderFrame = requestAnimationFrame(render); }
+  function scheduleRender() {
+    cancelAnimationFrame(renderFrame);
+    renderFrame = requestAnimationFrame(() => {
+      try { render(); }
+      catch (error) { setStatus(`照片调色未完成：${readableError(error)}。请重新上传照片后再试。`, true); }
+    });
+  }
 
   function drawMark(x, y, metrics) {
     const showLogo = $("#showLogo").checked && watermark;
@@ -244,6 +251,8 @@
     canvas.hidden = false;
     $("#emptyPreview").hidden = true;
     $("#canvasInfo").textContent = `${width} × ${height} PNG`;
+    const filterName = $('#photoFilter').selectedOptions[0]?.textContent || '原图';
+    $('#filterPreviewStatus').textContent = comparingOriginal ? '正在对照原图（导出仍使用所选滤镜）' : $('#photoFilter').value === 'original' ? '当前：原图 · 不调色' : `已应用：${filterName} · 强度 ${$('#filterStrength').value}%${Number($('#filterStrength').value) === 0 ? '（0% 等于原图）' : ''}`;
     fitPreview();
   }
 
@@ -277,6 +286,9 @@
   async function exportPng() {
     if (!photo) return setStatus("请先上传一张实拍照片。", true);
     try {
+      comparingOriginal = false;
+      $('#compareOriginal').setAttribute('aria-pressed', 'false');
+      $('#compareOriginal').textContent = '查看原图对照';
       render();
       const data = canvas.toDataURL("image/png");
       const filename = safeName($("#outputName").value || originalName.replace(/\.[^.]+$/, "") + "-水印版");
@@ -353,8 +365,27 @@
     } catch (error) { setStatus(`水印上传失败：${readableError(error)}`, true); }
   });
 
-  controls.forEach((id) => $(`#${id}`).addEventListener("input", () => id === "watermarkSelect" ? refreshWatermark() : scheduleRender()));
-  $('#resetFilter').addEventListener('click', () => { $('#photoFilter').value = 'original'; $('#filterStrength').value = '70'; render(); });
+  controls.forEach((id) => {
+    const element = $(`#${id}`);
+    const onUpdate = () => {
+      if (id === 'photoFilter' || id === 'filterStrength') {
+        comparingOriginal = false;
+        $('#compareOriginal').setAttribute('aria-pressed', 'false');
+        $('#compareOriginal').textContent = '查看原图对照';
+      }
+      if (id === 'watermarkSelect') refreshWatermark(); else scheduleRender();
+    };
+    element.addEventListener('input', onUpdate);
+    // iPhone native pickers and some embedded browsers dispatch only change.
+    element.addEventListener('change', onUpdate);
+  });
+  $('#compareOriginal').addEventListener('click', () => {
+    comparingOriginal = !comparingOriginal;
+    $('#compareOriginal').setAttribute('aria-pressed', String(comparingOriginal));
+    $('#compareOriginal').textContent = comparingOriginal ? '返回滤镜效果' : '查看原图对照';
+    scheduleRender();
+  });
+  $('#resetFilter').addEventListener('click', () => { comparingOriginal = false; $('#compareOriginal').setAttribute('aria-pressed', 'false'); $('#compareOriginal').textContent = '查看原图对照'; $('#photoFilter').value = 'original'; $('#filterStrength').value = '70'; render(); });
   $("#saveDraft").addEventListener("click", () => saveDraft().catch((error) => setStatus(error.message, true)));
   $("#exportPng").addEventListener("click", exportPng);
   $("#clearPhoto").addEventListener("click", async () => { photo = null; photoPath = ""; originalName = ""; render(); await saveDraft("当前实拍照片已从草稿中清空，原素材仍保留在私人云端。 "); });

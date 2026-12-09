@@ -9,7 +9,7 @@
   <title>实拍图水印制作</title>
   <link rel="stylesheet" href="./studio-cloud.css?v=1">
   <link rel="stylesheet" href="./photo-editor.css?v=1">
-  <link rel="stylesheet" href="./photo-editor-extra.css?v=20261208-photo">
+  <link rel="stylesheet" href="./photo-editor-extra.css?v=20261209-filter2">
 </head>
 <body>
   <header class="topbar">
@@ -129,6 +129,8 @@
         <div><p>实时预览</p><strong id="canvasInfo">等待上传照片</strong></div>
         <button id="fitPreview" class="secondary" type="button">适合窗口</button>
       </div>
+      <p id="filterPreviewStatus" class="filter-preview-status" role="status" aria-live="polite">当前：原图 · 不调色</p>
+      <button id="compareOriginal" class="secondary compare-original" type="button" aria-pressed="false">查看原图对照</button>
       <div id="canvasViewport" class="canvas-viewport">
         <div id="emptyPreview" class="empty-preview"><strong>请先上传一张实拍照片</strong><span>照片会完整保留原始比例，不会被压扁。</span></div>
         <canvas id="photoCanvas" hidden></canvas>
@@ -138,7 +140,7 @@
 
   <script src="./studio-cloud-config.js?v=1"></script>
   <script src="./studio-cloud-api.js?v=2"></script>
-  <script src="./photo-editor.js?v=20261208-photo"></script>
+  <script src="./photo-editor.js?v=20261209-filter2"></script>
   <script src="./studio-pwa.js?v=1"></script>
 </body>
 </html>

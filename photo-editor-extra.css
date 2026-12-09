@@ -1,3 +1,4 @@
 .album-tip{margin:-7px 0 0;padding:11px 14px;border:1px solid #bfd1bc;border-radius:12px;background:#f5faf3;color:#405943;font-size:12px;font-weight:700;line-height:1.55}
+.filter-preview-status{margin:0 0 8px;font-size:14px;color:#405943}.compare-original{align-self:flex-start;margin-bottom:10px;min-height:40px}.compare-original[aria-pressed=true]{background:#e5ede2;border-color:#8fa88c}
 .preview-area{min-width:0}.canvas-viewport{display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;flex:1 1 0;overflow:auto}.canvas-viewport canvas{flex:none;max-width:none;max-height:none;object-fit:contain}.canvas-viewport [hidden]{display:none!important}#filterStrength{min-height:32px}
 @media(max-width:600px){.field select,.field input{font-size:16px}.status{position:static}.preview-area{min-height:300px}.preview-head{flex-wrap:wrap}#canvasInfo{font-size:14px}}
