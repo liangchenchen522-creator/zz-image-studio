@@ -9,7 +9,7 @@
   <title>实拍图水印制作</title>
   <link rel="stylesheet" href="./studio-cloud.css?v=1">
   <link rel="stylesheet" href="./photo-editor.css?v=1">
-  <link rel="stylesheet" href="./photo-editor-extra.css?v=20261209-filter2">
+  <link rel="stylesheet" href="./photo-editor-extra.css?v=20261210-recovery">
 </head>
 <body>
   <header class="topbar">
@@ -27,13 +27,14 @@
   <main class="workspace">
     <aside class="controls">
       <p id="status" class="status">正在读取资料…</p>
+      <button id="retryImages" class="secondary" type="button" hidden>重新加载照片和水印</button>
       <p class="album-tip">iPhone：点击“导出 / 存相册”后，在系统分享窗口选择“存储图像”。</p>
 
       <section class="panel">
         <div class="panel-title"><span>01</span><h2>上传实拍照片</h2></div>
         <label class="upload-box">
           <strong>选择一张实拍照片</strong>
-          <small>支持手机相册、PNG、JPG、WEBP；iPhone 高效格式无法读取时，可先截屏再上传</small>
+          <small>大照片会自动等比缩小到最长边2560像素，不裁切、不拉伸。原文件不会被改动；无法读取的HEIC请先另存为JPG。</small>
           <input id="photoInput" type="file" accept="image/*">
         </label>
         <div class="field two">
@@ -41,13 +42,14 @@
             <select id="outputSize">
               <option value="2048">最长边 2048（推荐微信）</option>
               <option value="3000">最长边 3000（高清）</option>
-              <option value="original">保持原图尺寸</option>
+              <option value="original">工作图尺寸（大图已等比优化）</option>
             </select>
           </label>
           <label>导出文件名
             <input id="outputName" value="实拍图-水印版" maxlength="80">
           </label>
         </div>
+        <p id="photoProcessingInfo" class="hint" role="status">上传和恢复草稿时都会自动优化大照片。</p>
         <button id="clearPhoto" class="danger ghost" type="button">清空当前照片</button>
       </section>
 
@@ -139,8 +141,9 @@
   </main>
 
   <script src="./studio-cloud-config.js?v=1"></script>
-  <script src="./studio-cloud-api.js?v=2"></script>
-  <script src="./photo-editor.js?v=20261209-filter2"></script>
+  <script src="./studio-cloud-api.js?v=20261210-recovery"></script>
+  <script src="./photo-image-utils.js?v=20261210-recovery"></script>
+  <script src="./photo-editor.js?v=20261210-recovery"></script>
   <script src="./studio-pwa.js?v=1"></script>
 </body>
 </html>

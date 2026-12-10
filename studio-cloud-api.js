@@ -134,6 +134,16 @@
       data.forEach((item, index) => { if (item.signedUrl) signedUrls.set(batch[index], item.signedUrl); });
     }
   }
+  async function refreshPath(path) {
+    if (!String(path || '').startsWith('cloud://')) return resolvePath(path);
+    await requireSession();
+    const key = storagePath(path);
+    signedUrls.delete(key);
+    await signPaths([key]);
+    const url = signedUrls.get(key);
+    if (!url) throw new Error('这张云端图片暂时不可用，请稍后重试；原草稿仍保留。');
+    return url;
+  }
   function emptyState() {
     return {
       products: [],
@@ -239,7 +249,7 @@
   }
 
   window.ZZStudioCloudApi = {
-    state, save, upload, uploadData, exportPng, resolvePath,
+    state, save, upload, uploadData, exportPng, resolvePath, refreshPath,
     publishAppFile,
     isCloud: cloudRequested,
     isConfigured: cloudConfigured,

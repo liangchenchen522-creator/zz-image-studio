@@ -15,6 +15,16 @@
   let originalName = "";
   let watermark = null;
   let watermarkPath = "";
+  let photoInfo = null, pendingPhotoFile = null, photoSavePromise = null;
+  let retainedOriginalPath = '';
+  let photoBusy = false;
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  function busy(value) { photoBusy = value; for (const id of ['photoInput','saveDraft','exportPng','retryImages']) $('#' + id).disabled = value; }
+  function photoInfoText() {
+    if (!photoInfo) return '';
+    const input = `${photoInfo.sourceWidth}×${photoInfo.sourceHeight}`;
+    return photoInfo.resized ? `已等比缩小：${input} → ${photoInfo.width}×${photoInfo.height}。不裁切、不拉伸；原文件未改动。` : `照片尺寸：${input}，保持原比例。`;
+  }
 
   function setStatus(message, error = false) {
     status.textContent = message;
@@ -38,15 +48,43 @@
     return window.ZZStudioCloudApi.resolvePath(path);
   }
 
-  function loadImage(path) {
+  function loadImageOnce(source) {
     return new Promise((resolve, reject) => {
-      if (!path) return resolve(null);
       const image = new Image();
-      const source = imageSource(path);
+      if (!source) return reject(new Error('图片链接暂不可用'));
+      const timer = setTimeout(() => finish(new Error('图片读取超时')), 15000);
+      function finish(error) { clearTimeout(timer); image.onload = image.onerror = null; if (error) { image.src = ''; reject(error); } else resolve(image); }
       if (/^https?:/i.test(source)) image.crossOrigin = "anonymous";
-      image.onload = () => resolve(image);
-      image.onerror = () => reject(new Error("图片加载失败，请重新上传。"));
+      image.onload = () => finish();
+      image.onerror = () => finish(new Error('图片加载失败'));
       image.src = source;
+    });
+  }
+  async function retryImage(path, label, loader) {
+    if (!path) return null;
+    let lastError;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        let source = imageSource(path);
+        if (attempt && window.ZZStudioCloudApi.refreshPath) source = await window.ZZStudioCloudApi.refreshPath(path);
+        return await loader(source);
+      } catch (error) {
+        lastError = error;
+        if (attempt < 2) { setStatus(`${label}读取失败，正在自动重试（${attempt + 1}/2）…`); await pause(500 * (attempt + 1)); }
+      }
+    }
+    throw new Error(`${label}读取失败（已自动重试2次）：${readableError(lastError)}。原草稿已保留，可点“重新加载照片和水印”。`);
+  }
+  const loadImage = path => retryImage(path, '水印', loadImageOnce);
+  async function loadSavedPhoto(path) {
+    return retryImage(path, '照片', async source => {
+      if (!source) throw new Error('图片链接暂不可用');
+      const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 20000);
+      try {
+        const response = await fetch(source, { signal: controller.signal, cache: 'no-store' });
+        if (!response.ok) throw new Error(`图片服务返回 ${response.status}`);
+        return await window.ZZPhotoImages.prepare(await response.blob(), originalName || 'photo.jpg');
+      } finally { clearTimeout(timer); }
     });
   }
 
@@ -54,18 +92,12 @@
     if (!file.type.startsWith("image/") && !/\.(heic|heif|jpe?g|png|webp)$/i.test(file.name || "")) {
       throw new Error("请选择手机照片、PNG、JPG、WEBP 或 HEIC 图片。");
     }
-    if (file.size > 50 * 1024 * 1024) {
-      throw new Error("图片超过 50MB，请先在手机相册中截屏或缩小后再上传。");
-    }
-    const localUrl = URL.createObjectURL(file);
     try {
-      return await loadImage(localUrl);
+      return await window.ZZPhotoImages.prepare(file, file.name);
     } catch (error) {
       const isApplePhoto = /\.(heic|heif)$/i.test(file.name || "") || /hei[cf]/i.test(file.type || "");
       if (isApplePhoto) throw new Error("这张照片是 iPhone 高效格式，当前浏览器无法读取。请先在相册中截屏，或另存为 JPG 后上传。");
       throw error;
-    } finally {
-      URL.revokeObjectURL(localUrl);
     }
   }
 
@@ -73,6 +105,8 @@
     return {
       photoPath,
       originalName,
+      photoInfo,
+      originalPhotoPath: retainedOriginalPath,
       outputSize: $("#outputSize").value,
       outputName: $("#outputName").value,
       photoFilter: $("#photoFilter").value,
@@ -103,6 +137,8 @@
     });
     photoPath = draft.photoPath || "";
     originalName = draft.originalName || "";
+    photoInfo = draft.photoInfo || null;
+    retainedOriginalPath = draft.originalPhotoPath || '';
   }
 
   function populateWatermarks() {
@@ -258,11 +294,23 @@
 
   async function refreshWatermark() {
     watermarkPath = $("#watermarkSelect").value;
-    try { watermark = await loadImage(watermarkPath); render(); }
-    catch (error) { watermark = null; setStatus(error.message, true); render(); }
+    try { watermark = await loadImage(watermarkPath); render(); return null; }
+    catch (error) { watermark = null; setStatus(error.message, true); $('#retryImages').hidden = false; render(); return error; }
+  }
+
+  async function ensurePhotoSaved() {
+    if (!pendingPhotoFile) return;
+    if (!photoSavePromise) photoSavePromise = (async () => {
+      const uploaded = await window.ZZStudioCloudApi.upload(pendingPhotoFile, pendingPhotoFile.name, 'photo');
+      if (!uploaded.ok || !uploaded.path) throw new Error(uploaded.error || '照片同步失败');
+      photoPath = uploaded.path; pendingPhotoFile = null;
+    })().finally(() => { photoSavePromise = null; });
+    return photoSavePromise;
   }
 
   async function saveDraft(message = "实拍图草稿已同步保存。") {
+    if (!state) throw new Error('资料尚未读取完成，请先重新加载资料。');
+    await ensurePhotoSaved();
     state.photoDraft = draftFromControls();
     await window.ZZStudioCloudApi.save(state);
     setStatus(message);
@@ -284,7 +332,9 @@
   }
 
   async function exportPng() {
+    if (photoBusy) return;
     if (!photo) return setStatus("请先上传一张实拍照片。", true);
+    if ($('#showLogo').checked && watermarkPath && !watermark) return setStatus('水印尚未加载成功，请先点“重新加载照片和水印”，或关闭 Logo 水印后导出。', true);
     try {
       comparingOriginal = false;
       $('#compareOriginal').setAttribute('aria-pressed', 'false');
@@ -303,6 +353,7 @@
       }
       let archiveError = null;
       try {
+        await ensurePhotoSaved();
         state.photoDraft = draftFromControls();
         const archived = await window.ZZStudioCloudApi.exportPng(data, filename);
         state.exports = state.exports || [];
@@ -326,27 +377,29 @@
   $("#photoInput").addEventListener("change", async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
+    busy(true);
     try {
       setStatus("正在读取手机中的照片…");
-      photo = await loadPhotoFile(file);
+      const prepared = await loadPhotoFile(file);
+      photo = prepared.image; pendingPhotoFile = prepared.file;
+      retainedOriginalPath = '';
+      photoInfo = { sourceWidth: prepared.sourceWidth, sourceHeight: prepared.sourceHeight, width: prepared.width, height: prepared.height, resized: prepared.resized };
       photoVersion++;
       originalName = file.name;
+      $('#photoProcessingInfo').textContent = photoInfoText();
+      $('#retryImages').hidden = true;
       if (!$("#outputName").value || $("#outputName").value === "实拍图-水印版") $("#outputName").value = `${file.name.replace(/\.[^.]+$/, "")}-水印版`;
       render();
       setStatus("照片已读取，正在同步保存…");
-      let uploaded;
       try {
-        uploaded = await window.ZZStudioCloudApi.upload(file, file.name, "photo");
-        if (!uploaded.ok) throw new Error(uploaded.error || "上传失败");
+        await ensurePhotoSaved();
       } catch (error) {
-        photoPath = "";
         setStatus(`照片已读取，可以继续加水印和导出；但云端同步失败：${readableError(error)}。`, true);
         return;
       }
-      photoPath = uploaded.path;
-      await saveDraft("照片已上传并同步保存。现在可以调整水印。 ");
+      await saveDraft(`照片已同步保存。${photoInfoText()}`);
     } catch (error) { setStatus(`读取失败：${readableError(error)}`, true); }
-    finally { event.target.value = ""; }
+    finally { event.target.value = ""; busy(false); }
   });
 
   $("#watermarkInput").addEventListener("change", async (event) => {
@@ -388,21 +441,36 @@
   $('#resetFilter').addEventListener('click', () => { comparingOriginal = false; $('#compareOriginal').setAttribute('aria-pressed', 'false'); $('#compareOriginal').textContent = '查看原图对照'; $('#photoFilter').value = 'original'; $('#filterStrength').value = '70'; render(); });
   $("#saveDraft").addEventListener("click", () => saveDraft().catch((error) => setStatus(error.message, true)));
   $("#exportPng").addEventListener("click", exportPng);
-  $("#clearPhoto").addEventListener("click", async () => { photo = null; photoPath = ""; originalName = ""; render(); await saveDraft("当前实拍照片已从草稿中清空，原素材仍保留在私人云端。 "); });
+  $("#clearPhoto").addEventListener("click", async () => { if (photoBusy) return; photo = null; pendingPhotoFile = null; photoInfo = null; photoLayerKey = ''; photoLayer.width = photoLayer.height = 1; photoPath = ""; originalName = ""; $('#photoProcessingInfo').textContent = ''; render(); await saveDraft("当前实拍照片已从草稿中清空，原素材仍保留在私人云端。 "); });
   $("#fitPreview").addEventListener("click", fitPreview);
   new ResizeObserver(fitPreview).observe($('#canvasViewport'));
   window.addEventListener('resize', fitPreview);
 
-  try {
-    state = await window.ZZStudioCloudApi.state();
-    populateWatermarks();
-    restoreDraft(state.photoDraft || {});
-    populateWatermarks();
-    await refreshWatermark();
-    if (photoPath) photo = await loadImage(photoPath);
-    render();
-    setStatus(photo ? "已恢复上次的实拍图草稿。" : "可以上传实拍照片开始制作。 ");
-  } catch (error) {
-    setStatus(`读取资料失败：${readableError(error)}。请刷新页面后重试。`, true);
+  async function restoreImages() {
+    busy(true); $('#retryImages').hidden = true;
+    try {
+      if (!state) { state = await window.ZZStudioCloudApi.state(); populateWatermarks(); restoreDraft(state.photoDraft || {}); populateWatermarks(); }
+      const watermarkError = await refreshWatermark();
+      let photoError;
+      if (photoPath && !pendingPhotoFile) {
+        try {
+          const prepared = await loadSavedPhoto(photoPath);
+          photo = prepared.image; photoVersion++;
+          if (prepared.resized) {
+            pendingPhotoFile = prepared.file;
+            retainedOriginalPath ||= photoPath;
+            photoInfo = { sourceWidth: prepared.sourceWidth, sourceHeight: prepared.sourceHeight, width: prepared.width, height: prepared.height, resized: true };
+          } else photoInfo ||= { sourceWidth: prepared.sourceWidth, sourceHeight: prepared.sourceHeight, width: prepared.width, height: prepared.height, resized: false };
+        } catch (error) { photoError = error; }
+      }
+      $('#photoProcessingInfo').textContent = photoInfoText(); render();
+      const errors = [photoError, watermarkError].filter(Boolean);
+      $('#retryImages').hidden = !errors.length;
+      if (errors.length) setStatus(errors.map(e => e.message).join(' '), true);
+      else setStatus(photo ? `已恢复草稿。${photoInfoText()}` : '可以上传实拍照片开始制作。');
+    } catch (error) { $('#retryImages').hidden = false; setStatus(`资料读取失败：${readableError(error)}。可点“重新加载照片和水印”，不用清空草稿。`, true); }
+    finally { busy(false); }
   }
+  $('#retryImages').onclick = restoreImages;
+  await restoreImages();
 })();

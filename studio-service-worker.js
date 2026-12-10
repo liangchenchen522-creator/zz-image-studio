@@ -1,4 +1,4 @@
-const CACHE_NAME = "zz-studio-shell-20261209-filter2";
+const CACHE_NAME = "zz-studio-shell-20261210-recovery";
 const SHELL = [
   "./adult-supplements-images-02.json",
   "./catalog-product-parser.js",
@@ -29,6 +29,7 @@ const SHELL = [
   "./photo-editor.css",
   "./photo-editor-extra.css",
   "./photo-editor.js",
+  "./photo-image-utils.js",
   "./card-editor.css",
   "./card-editor-extra.css",
   "./studio-cloud-config.js",
